@@ -121,37 +121,50 @@ export async function fetchBosses(): Promise<Boss[]> {
   const rows = data.table.rows
   if (!rows.length) return []
 
-  const headerRow = rows[0]
-  const headerCells = headerRow.c.map((cell) => cell?.v ?? '')
-
-  // Per column block (col 0, 3, 6, …), track current region. New regions appear as section headers in data rows.
-  // Fallbacks for when the header row has empty cells (e.g. merged cells in the sheet).
-  const DEFAULT_REGION_BY_COL: Record<number, string> = {
+  // First row is skipped in the gviz response, so we use the known first row from the spreadsheet:
+  // LIMGRAVE, Felled, DEATHS/TIME, CAELID, Felled, DEATHS/TIME, MT. GELMIR, Felled, DEATHS/TIME, Kill count
+  const KNOWN_FIRST_ROW_REGIONS: Record<number, string> = {
     0: 'LIMGRAVE',
     3: 'CAELID',
     6: 'MT. GELMIR',
   }
-  const currentRegionByCol: Record<number, string> = {}
-  for (let col = 0; col < headerCells.length; col += 3) {
-    const header = (headerCells[col]?.toString().trim() ?? '').trim()
-    if (header && !isInvalidRegion(header)) {
-      currentRegionByCol[col] = header
-    } else if (DEFAULT_REGION_BY_COL[col]) {
-      currentRegionByCol[col] = DEFAULT_REGION_BY_COL[col]
-    }
-  }
+
+  const currentRegionByCol: Record<number, string> = { ...KNOWN_FIRST_ROW_REGIONS }
+  const DEFAULT_REGION_BY_COL: Record<number, string> = { ...KNOWN_FIRST_ROW_REGIONS }
 
   const bosses: Boss[] = []
 
-  for (let rowIndex = 1; rowIndex < rows.length; rowIndex++) {
-    const row = rows[rowIndex]
-    const cells = row.c
+  // First three regions in the sheet (by block order), used when API omits or mislabels header columns
+  const FIRST_THREE_REGIONS = ['LIMGRAVE', 'CAELID', 'MT. GELMIR'] as const
 
-    // Columns are grouped as [bossName, felledFlag, deaths/time] per region
+  // All rows in the response are data rows (first row of sheet is skipped by API)
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    const row = rows[rowIndex]
+    const cells = row.c ?? []
+
+    // Columns are grouped as [bossName, felledFlag, deaths/time] per region. Block index = col/3.
     for (let col = 0; col < cells.length; col += 3) {
-      const bossCell = cells[col]
-      const felledCell = cells[col + 1]
-      const summaryCell = cells[col + 2]
+      const blockIndex = col / 3
+      // If the API omits the first column, first block can be (Felled, DEATHS/TIME, Boss) — try boss at col+2 for block 0
+      const isFirstBlockShifted =
+        blockIndex === 0 &&
+        cells.length >= 3 &&
+        /^(TRUE|FALSE)$/i.test((cells[0]?.v ?? '').toString().trim()) &&
+        (cells[2]?.v ?? '').toString().trim().length > 0
+
+      let bossCell: GvizCell | null
+      let felledCell: GvizCell | null
+      let summaryCell: GvizCell | null
+
+      if (isFirstBlockShifted) {
+        bossCell = cells[2] ?? null
+        felledCell = cells[0] ?? null
+        summaryCell = cells[1] ?? null
+      } else {
+        bossCell = cells[col] ?? null
+        felledCell = cells[col + 1] ?? null
+        summaryCell = cells[col + 2] ?? null
+      }
 
       if (!bossCell) continue
 
@@ -166,7 +179,10 @@ export async function fetchBosses(): Promise<Boss[]> {
 
       if (isInvalidBossName(rawName)) continue
 
-      const region = currentRegionByCol[col] ?? headerCells[col]?.toString().trim() ?? 'Unknown region'
+      // Use column default (LIMGRAVE, CAELID, MT. GELMIR) when header is empty; use block index for first 3 blocks so they always get the right region
+      const region =
+        currentRegionByCol[col] ??
+        (blockIndex < 3 ? FIRST_THREE_REGIONS[blockIndex] : DEFAULT_REGION_BY_COL[col] ?? 'Unknown region')
       if (isInvalidRegion(region)) continue
 
       const summary = summaryCell?.v?.toString().trim() ?? null
