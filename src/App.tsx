@@ -273,6 +273,7 @@ function App() {
                 {bossesByRegion.map(([region, regionBosses]) => {
                   const doneCount = regionBosses.filter((b) => b.felled).length
                   const total = regionBosses.length
+                  const regionPercent = total > 0 ? Math.round((doneCount / total) * 100) : 0
                   return (
                     <Collapsible
                       key={region}
@@ -282,7 +283,7 @@ function App() {
                         <>
                           <span className="font-semibold uppercase tracking-wide text-[#efeff1]">{region}</span>
                           <span className="text-[#adadb8] tabular-nums">
-                            {doneCount} / {regionBosses.length} done
+                            {doneCount} / {total} done ({regionPercent}%)
                           </span>
                         </>
                       }
