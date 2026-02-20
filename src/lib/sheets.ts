@@ -125,11 +125,19 @@ export async function fetchBosses(): Promise<Boss[]> {
   const headerCells = headerRow.c.map((cell) => cell?.v ?? '')
 
   // Per column block (col 0, 3, 6, …), track current region. New regions appear as section headers in data rows.
+  // Fallbacks for when the header row has empty cells (e.g. merged cells in the sheet).
+  const DEFAULT_REGION_BY_COL: Record<number, string> = {
+    0: 'LIMGRAVE',
+    3: 'CAELID',
+    6: 'MT. GELMIR',
+  }
   const currentRegionByCol: Record<number, string> = {}
   for (let col = 0; col < headerCells.length; col += 3) {
-    const header = headerCells[col]?.toString().trim() ?? ''
+    const header = (headerCells[col]?.toString().trim() ?? '').trim()
     if (header && !isInvalidRegion(header)) {
       currentRegionByCol[col] = header
+    } else if (DEFAULT_REGION_BY_COL[col]) {
+      currentRegionByCol[col] = DEFAULT_REGION_BY_COL[col]
     }
   }
 
