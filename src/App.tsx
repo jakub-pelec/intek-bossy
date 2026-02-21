@@ -64,6 +64,42 @@ function App() {
     return parts.join(' ')
   }, [totalTimeSeconds])
 
+  const parseTimeToSeconds = useCallback((s: string | null): number => {
+    if (!s?.trim()) return 0
+    const h = s.match(/(\d+)\s*h/i)?.[1]
+    const min = s.match(/(\d+)\s*min/i)?.[1]
+    const sec = s.match(/(\d+)\s*s/i)?.[1]
+    return (parseInt(h ?? '0', 10) * 3600) + (parseInt(min ?? '0', 10) * 60) + parseInt(sec ?? '0', 10)
+  }, [])
+
+  const bossWithLongestTime = useMemo(() => {
+    let best: Boss | null = null
+    let bestSec = 0
+    for (const b of bosses) {
+      if (!b.felled || !b.time) continue
+      const sec = parseTimeToSeconds(b.time)
+      if (sec > bestSec) {
+        bestSec = sec
+        best = b
+      }
+    }
+    return best
+  }, [bosses, parseTimeToSeconds])
+
+  const bossWithMostDeaths = useMemo(() => {
+    let best: Boss | null = null
+    let bestDeaths = -1
+    for (const b of bosses) {
+      if (!b.felled) continue
+      const d = b.deaths ?? 0
+      if (d > bestDeaths) {
+        bestDeaths = d
+        best = b
+      }
+    }
+    return best
+  }, [bosses])
+
   const wikiUrl = (name: string) =>
     `https://eldenring.wiki.fextralife.com/${encodeURIComponent(name)}`
 
@@ -88,10 +124,14 @@ function App() {
   }, [bosses])
 
   return (
-    <div className="min-h-screen bg-[#0e0e10] text-[#efeff1]">
-      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 lg:px-8">
+    <div className="relative min-h-screen text-[#efeff1]">
+      <div className="app-bg" aria-hidden>
+        <div className="bg-orb bg-orb-1" />
+        <div className="bg-orb bg-orb-2" />
+      </div>
+      <main className="relative mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 lg:px-8">
         <header className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
               <span className="bg-gradient-to-r from-violet-400 to-[var(--twitch-purple)] bg-clip-text text-transparent">
                 Intekk
@@ -111,7 +151,7 @@ function App() {
               Watch on Twitch
             </a>
           </div>
-          <p className="max-w-2xl text-sm text-[#adadb8]">
+          <p className="max-w-2xl text-sm text-[#adadb8] m-auto">
             Live view of the current run&apos;s bosses from the stream. Data from the
             shared Google Sheet — refresh the page to sync.
           </p>
@@ -121,7 +161,7 @@ function App() {
           <h2 className="text-sm font-semibold uppercase tracking-wide text-[#adadb8]">
             Stats
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card>
               <CardHeader>
                 <CardTitle className="text-[#efeff1]">Total deaths</CardTitle>
@@ -142,6 +182,60 @@ function App() {
                 <p className="text-3xl font-bold text-[#efeff1]">
                   {loading && bosses.length === 0 ? '—' : totalTimeFormatted}
                 </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[#efeff1]">Most deaths</CardTitle>
+                <CardDescription>Boss that took the most attempts.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loading && bosses.length === 0 ? (
+                  <p className="text-[#efeff1]">—</p>
+                ) : bossWithMostDeaths ? (
+                  <p className="text-[#efeff1]">
+                    <a
+                      href={wikiUrl(bossWithMostDeaths.name)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-[var(--twitch-purple)] underline-offset-2 hover:text-[var(--twitch-purple-hover)]"
+                    >
+                      {bossWithMostDeaths.name}
+                    </a>
+                    <span className="mt-1 block text-2xl font-bold text-red-400">
+                      {bossWithMostDeaths.deaths ?? 0} deaths
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-[#adadb8]">—</p>
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[#efeff1]">Longest fight</CardTitle>
+                <CardDescription>Boss that took the longest to finish.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loading && bosses.length === 0 ? (
+                  <p className="text-[#efeff1]">—</p>
+                ) : bossWithLongestTime ? (
+                  <p className="text-[#efeff1]">
+                    <a
+                      href={wikiUrl(bossWithLongestTime.name)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-[var(--twitch-purple)] underline-offset-2 hover:text-[var(--twitch-purple-hover)]"
+                    >
+                      {bossWithLongestTime.name}
+                    </a>
+                    <span className="mt-1 block text-2xl font-bold text-amber-400">
+                      {bossWithLongestTime.time}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-[#adadb8]">—</p>
+                )}
               </CardContent>
             </Card>
           </div>
